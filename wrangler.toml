@@ -1,0 +1,12 @@
+name = "daypair"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+
+[vars]
+DAYPAIR_STANDALONE = "1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "daypair"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+migrations_dir = "migrations"
