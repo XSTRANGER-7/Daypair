@@ -132,6 +132,7 @@ tr:last-child td{border-bottom:0}td input{height:17px;width:17px;accent-color:va
 @media(max-width:700px){.hero{align-items:flex-start;min-height:0}.hero::before,.hero::after{right:-60px;top:12px}.scale{margin-left:72px}.trackRow{grid-template-columns:64px minmax(0,1fr);gap:8px}.top .row{gap:6px}.top .btn{padding:6px 8px}#theme{max-width:110px}}
 @media(max-width:375px){.timeFields{grid-template-columns:1fr 1fr}.elapsed{grid-column:1/-1;margin:0;display:flex;gap:8px}.card{padding:12px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.categoryStats{border-top:1px solid var(--edge);margin-top:16px;padding-top:12px}.categoryStats h4{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}.categoryLine+.categoryLine{margin-top:10px}.categoryValue{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}.categoryLine .bar{height:5px;margin:4px 0 0}.categoryLine .bar span{animation:grow .45s ease-out both;transform-origin:left}
 </style></head><body>
 <header><div class="top"><div class="brand"><span class="logo" aria-hidden="true">◫</span> Daypair</div><div class="row"><select id="theme" aria-label="Theme"><option value="midnight">Midnight</option><option value="paper">Daylight</option><option value="forest">Forest</option></select><button class="btn" id="inviteBtn" hidden>Copy invite</button></div></div></header>
 <main class="shell"><div class="hero"><div><h1>Your day, together</h1><p class="muted">Log what you did. See how you both spent the day.</p></div><button class="btn primary" id="add" hidden>＋ Log activity</button></div>
@@ -172,6 +173,19 @@ async function request(body){
   if(!r.ok)throw new Error(data.error);
   return data;
 }
+const dayMinutes=24*60;
+const dayPercent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+const shareOfDay=minutes=>dayPercent.format(minutes/dayMinutes);
+function dailyBreakdown(tasks){
+  const minutesByCategory=new Map();
+  for(const task of tasks)minutesByCategory.set(task.category,(minutesByCategory.get(task.category)||0)+task.minutes);
+  const categories=Object.keys(palette).filter(category=>category==='Work'||category==='Study'||minutesByCategory.get(category)>0);
+  return '<div class="categoryStats"><h4>Share of the 24-hour day</h4>'+categories.map(category=>{
+    const minutes=minutesByCategory.get(category)||0;
+    const width=Math.min(100,100*minutes/dayMinutes);
+    return '<div class="categoryLine"><div class="split"><span class="key" style="--swatch:'+palette[category]+'">'+category+'</span><span class="categoryValue"><strong>'+duration(minutes)+'</strong> <span class="muted">· '+shareOfDay(minutes)+'</span></span></div><div class="bar" aria-hidden="true"><span style="width:'+width+'%;background:'+palette[category]+'"></span></div></div>';
+  }).join('')+'</div>';
+}
 function render(){
   $('date').value=day;
   $('dayLabel').textContent=day===localDay()?'Today':'Daily history';
@@ -190,14 +204,14 @@ function render(){
     $(target).innerHTML=names.map((name,i)=>{
       const tasks=sample.filter(t=>t.slot===i), total=tasks.reduce((s,t)=>s+t.minutes,0), done=tasks.filter(t=>t.done).length;
       const heading='<div class="person"><span class="avatar">'+esc(name?.charAt(0)||'+')+'</span><h3>'+esc(name||'Friend hasn’t joined')+'</h3>'+(demo?'<span class="tag">Example</span>':pair?.slot===i?'<span class="tag">You</span>':'')+'</div>';
-      const sums=Object.keys(palette).map(c=>[c,tasks.filter(t=>t.category===c).reduce((s,t)=>s+t.minutes,0)]).filter(a=>a[1]);
+      const breakdown=isLog?'':dailyBreakdown(tasks);
       const body=isLog?(tasks.length?'<div class="sheet"><table><thead><tr><th scope="col"><span class="visually-hidden">Done</span></th><th scope="col">Activity</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Time</th></tr></thead><tbody>'+tasks.map(t=>{
         const own=pair?.slot===i;
         const checkbox='<input type="checkbox" aria-label="Completed: '+esc(t.title)+'" '+(t.done?'checked ':'')+(own?'data-toggle="'+t.id+'"':'disabled')+'>';
         const title=own?'<button class="textButton" data-edit="'+t.id+'" aria-label="Edit '+esc(t.title)+'">'+esc(t.title)+'</button>':'<strong>'+esc(t.title)+'</strong>';
         return '<tr><td>'+checkbox+'</td><td>'+title+'<div class="muted small">'+esc(t.category)+(t.note?' · '+esc(t.note):'')+'</div></td><td class="clock">'+(t.start_time?timeLabel(t.start_time):'—')+'</td><td class="clock">'+(t.end_time?timeLabel(t.end_time)+(t.end_time<t.start_time?'<sup title="Next day"> +1</sup>':''):'—')+'</td><td class="clock">'+duration(t.minutes)+'</td></tr>';
       }).join('')+'</tbody></table></div>':'<div class="empty">No activities logged for this day.</div>'):
-      '<div class="stats"><div><strong>'+duration(total)+'</strong><span class="muted small">Time logged</span></div><div><strong>'+done+'/'+tasks.length+'</strong><span class="muted small">Completed</span></div><div><strong>'+Math.round(100*total/1440)+'%</strong><span class="muted small">of 24 hours</span></div></div><div class="bar" aria-label="Time by category">'+sums.map(([c,m])=>'<span style="width:'+100*m/total+'%;background:'+palette[c]+'"></span>').join('')+'</div><div class="legend muted small">'+(sums.length?sums.map(([c,m])=>'<span class="key" style="--swatch:'+palette[c]+'">'+c+' '+duration(m)+'</span>').join(''):'Category breakdown appears when you log time.')+'</div>';
+      '<div class="stats"><div><strong>'+duration(total)+'</strong><span class="muted small">Time logged</span></div><div><strong>'+done+'/'+tasks.length+'</strong><span class="muted small">Completed</span></div><div><strong>'+shareOfDay(total)+'</strong><span class="muted small">of 24 hours</span></div></div>'+breakdown;
       return '<article class="card '+(i?'second':'')+'">'+heading+body+'</article>';
     }).join('');
   }
